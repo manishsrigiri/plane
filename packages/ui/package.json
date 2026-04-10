@@ -62,7 +62,7 @@
     "@storybook/addon-styling-webpack": "^1.0.0",
     "@storybook/addon-webpack5-compiler-swc": "^1.0.2",
     "@storybook/blocks": "^8.1.1",
-    "@storybook/react": "^8.1.1",
+    "@storybook/react": "^10.3.5",
     "@storybook/react-webpack5": "^8.1.1",
     "@storybook/test": "^8.1.1",
     "@types/lodash-es": "catalog:",
