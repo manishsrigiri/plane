@@ -246,6 +246,32 @@ class Issue(ProjectBaseModel):
         return f"{self.name} <{self.project.name}>"
 
 
+class Epic(ProjectBaseModel):
+    issue = models.OneToOneField("db.Issue", on_delete=models.CASCADE, related_name="epic_record")
+
+    class Meta:
+        verbose_name = "Epic"
+        verbose_name_plural = "Epics"
+        db_table = "epics"
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return str(self.issue)
+
+
+class UserStory(ProjectBaseModel):
+    issue = models.OneToOneField("db.Issue", on_delete=models.CASCADE, related_name="user_story_record")
+
+    class Meta:
+        verbose_name = "User Story"
+        verbose_name_plural = "User Stories"
+        db_table = "user_stories"
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return str(self.issue)
+
+
 class IssueBlocker(ProjectBaseModel):
     block = models.ForeignKey(Issue, related_name="blocker_issues", on_delete=models.CASCADE)
     blocked_by = models.ForeignKey(Issue, related_name="blocked_issues", on_delete=models.CASCADE)

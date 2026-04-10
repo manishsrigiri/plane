@@ -12,6 +12,7 @@ from rest_framework.response import Response
 # Module imports
 from .base import BaseAPIView
 from plane.db.models import Issue, ProjectMember, IssueRelation
+from plane.app.issue_hierarchy import get_project_user_story_issue_type, is_epic_issue, is_user_story_issue
 from plane.utils.issue_search import search_issues
 
 
@@ -64,16 +65,30 @@ class IssueSearchEndpoint(BaseAPIView):
 
         return issues
 
-    def filter_root_issues_only(self, issue_id: str, issues: QuerySet) -> QuerySet:
-        """
-        Filter root issues only
-        """
-        issue = Issue.issue_objects.filter(pk=issue_id).first()
-        if issue:
-            issues = issues.filter(~Q(pk=issue_id), parent__isnull=True)
-        if issue.parent:
-            issues = issues.filter(~Q(pk=issue.parent_id))
-        return issues
+    def filter_sub_issue_candidates(self, issue_id: str, project_id: str, issues: QuerySet) -> QuerySet:
+        issue = Issue.issue_objects.select_related("type").filter(pk=issue_id).first()
+        if not issue:
+            return issues.none()
+
+        excluded_ids = [issue.id]
+        if issue.parent_id:
+            excluded_ids.append(issue.parent_id)
+
+        issues = issues.exclude(pk__in=excluded_ids).filter(parent__isnull=True)
+
+        if is_epic_issue(issue):
+            user_story_type = get_project_user_story_issue_type(project_id)
+            return issues.filter(type_id=user_story_type.id)
+
+        if is_user_story_issue(issue):
+            user_story_type = get_project_user_story_issue_type(project_id)
+            return (
+                issues.exclude(type__is_epic=True)
+                .exclude(type_id=user_story_type.id)
+                .filter(parent_issue__isnull=True)
+            )
+
+        return issues.none()
 
     def exclude_issues_in_cycles(self, issues: QuerySet) -> QuerySet:
         """
@@ -127,7 +142,7 @@ class IssueSearchEndpoint(BaseAPIView):
             issues = self.filter_issues_excluding_related_issues(issue_id, issues)
 
         if sub_issue == "true" and issue_id:
-            issues = self.filter_root_issues_only(issue_id, issues)
+            issues = self.filter_sub_issue_candidates(issue_id, project_id, issues)
 
         if cycle == "true":
             issues = self.exclude_issues_in_cycles(issues)
@@ -152,6 +167,7 @@ class IssueSearchEndpoint(BaseAPIView):
                 "project__name",
                 "project__identifier",
                 "project_id",
+                "type_id",
                 "workspace__slug",
                 "state__name",
                 "state__group",

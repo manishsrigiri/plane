@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 # Module imports
 from plane.app.permissions import ROLE, ProjectMemberPermission, allow_permission
+from plane.app.issue_hierarchy import ensure_project_hierarchy_issue_types
 from plane.app.serializers import (
     DeployBoardSerializer,
     ProjectListSerializer,
@@ -288,6 +289,8 @@ class ProjectViewSet(BaseViewSet):
                     for state in DEFAULT_STATES
                 ]
             )
+
+            ensure_project_hierarchy_issue_types(serializer.instance)
 
             project = self.get_queryset().filter(pk=serializer.data["id"]).first()
 

@@ -16,7 +16,7 @@ from django.db.models.functions import Coalesce
 
 # Third Party imports
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import serializers, status
 
 # Module imports
 from .. import BaseAPIView
@@ -28,6 +28,7 @@ from plane.utils.timezone_converter import user_timezone_converter
 from collections import defaultdict
 from plane.utils.host import base_host
 from plane.utils.order_queryset import order_issue_queryset
+from plane.app.issue_hierarchy import validate_issue_hierarchy, is_user_story_issue
 
 
 class SubIssuesEndpoint(BaseAPIView):
@@ -35,9 +36,24 @@ class SubIssuesEndpoint(BaseAPIView):
 
     @method_decorator(gzip_page)
     def get(self, request, slug, project_id, issue_id):
+        parent_issue = (
+            Issue.issue_objects.select_related("type")
+            .filter(pk=issue_id, project_id=project_id, workspace__slug=slug)
+            .first()
+        )
+
+        if not parent_issue:
+            return Response({"error": "Parent issue not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        if not is_user_story_issue(parent_issue):
+            return Response(
+                {"error": "Subtasks can only be managed for User Stories."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         sub_issues = (
             Issue.issue_objects.filter(parent_id=issue_id, workspace__slug=slug)
-            .select_related("workspace", "project", "state", "parent")
+            .select_related("workspace", "project", "state", "parent", "type")
             .prefetch_related("assignees", "labels", "issue_module__module")
             .annotate(
                 cycle_id=Subquery(
@@ -65,6 +81,7 @@ class SubIssuesEndpoint(BaseAPIView):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(is_epic=Coalesce(F("type__is_epic"), Value(False)))
             .annotate(
                 label_ids=Coalesce(
                     ArrayAgg(
@@ -130,6 +147,7 @@ class SubIssuesEndpoint(BaseAPIView):
             "parent_id",
             "cycle_id",
             "module_ids",
+            "type_id",
             "label_ids",
             "assignee_ids",
             "sub_issues_count",
@@ -141,6 +159,7 @@ class SubIssuesEndpoint(BaseAPIView):
             "link_count",
             "is_draft",
             "archived_at",
+            "is_epic",
         )
         datetime_fields = ["created_at", "updated_at"]
         sub_issues = user_timezone_converter(sub_issues, datetime_fields, request.user.user_timezone)
@@ -171,8 +190,21 @@ class SubIssuesEndpoint(BaseAPIView):
 
     # Assign multiple sub issues
     def post(self, request, slug, project_id, issue_id):
-        parent_issue = Issue.issue_objects.get(pk=issue_id)
+        parent_issue = (
+            Issue.issue_objects.select_related("type")
+            .filter(pk=issue_id, project_id=project_id, workspace__slug=slug)
+            .first()
+        )
         sub_issue_ids = request.data.get("sub_issue_ids", [])
+
+        if not parent_issue:
+            return Response({"error": "Parent issue not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        if not is_user_story_issue(parent_issue):
+            return Response(
+                {"error": "Subtasks can only be managed for User Stories."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         if not len(sub_issue_ids):
             return Response(
@@ -180,7 +212,28 @@ class SubIssuesEndpoint(BaseAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        sub_issues = Issue.issue_objects.filter(id__in=sub_issue_ids)
+        sub_issues = Issue.issue_objects.select_related("type").filter(
+            id__in=sub_issue_ids,
+            project_id=project_id,
+            workspace__slug=slug,
+        )
+
+        for sub_issue in sub_issues:
+            if sub_issue.parent_id and sub_issue.parent_id != parent_issue.id:
+                return Response(
+                    {"error": "Only root work items can be attached as subtasks."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            try:
+                validate_issue_hierarchy(
+                    project_id=project_id,
+                    issue_type=sub_issue.type,
+                    parent=parent_issue,
+                    instance=sub_issue,
+                )
+            except serializers.ValidationError as exc:
+                return Response({"error": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
 
         for sub_issue in sub_issues:
             sub_issue.parent = parent_issue

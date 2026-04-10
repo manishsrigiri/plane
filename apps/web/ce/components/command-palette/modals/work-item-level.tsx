@@ -4,7 +4,6 @@
  * See the LICENSE file for details.
  */
 
-import type { FC } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 // plane imports
@@ -14,6 +13,7 @@ import { EIssueServiceType, EIssuesStoreType } from "@plane/types";
 import { BulkDeleteIssuesModal } from "@/components/core/modals/bulk-delete-issues-modal";
 import { DeleteIssueModal } from "@/components/issues/delete-issue-modal";
 import { CreateUpdateIssueModal } from "@/components/issues/issue-modal/modal";
+import { CreateUpdateEpicModal } from "@/plane-web/components/epics/epic-modal";
 // hooks
 import { useCommandPalette } from "@/hooks/store/use-command-palette";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -50,6 +50,7 @@ export const WorkItemLevelModals = observer(function WorkItemLevelModals(props: 
     isBulkDeleteIssueModalOpen,
     toggleBulkDeleteIssueModal,
     createWorkItemAllowedProjectIds,
+    createIssueStoreType,
   } = useCommandPalette();
   // derived values
   const { fetchSubIssues: fetchSubWorkItems } = useIssueDetail();
@@ -76,6 +77,7 @@ export const WorkItemLevelModals = observer(function WorkItemLevelModals(props: 
   };
 
   const getCreateIssueModalData = () => {
+    if (createIssueStoreType === EIssuesStoreType.EPIC) return undefined;
     if (cycleId) return { cycle_id: cycleId.toString() };
     if (moduleId) return { module_ids: [moduleId.toString()] };
     return undefined;
@@ -84,11 +86,16 @@ export const WorkItemLevelModals = observer(function WorkItemLevelModals(props: 
   return (
     <>
       <CreateUpdateIssueModal
-        isOpen={isCreateIssueModalOpen}
+        isOpen={isCreateIssueModalOpen && createIssueStoreType !== EIssuesStoreType.EPIC}
         onClose={() => toggleCreateIssueModal(false)}
         data={getCreateIssueModalData()}
         onSubmit={handleCreateIssueSubmit}
         allowedProjectIds={createWorkItemAllowedProjectIds}
+      />
+      <CreateUpdateEpicModal
+        isOpen={isCreateIssueModalOpen && createIssueStoreType === EIssuesStoreType.EPIC}
+        onClose={() => toggleCreateIssueModal(false)}
+        data={getCreateIssueModalData()}
       />
       {workspaceSlug && workItemId && workItemDetails && workItemDetails.project_id && (
         <DeleteIssueModal

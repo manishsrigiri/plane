@@ -49,12 +49,13 @@ export const CreateUpdateIssueModalBase = observer(function CreateUpdateIssueMod
     primaryButtonText,
     isProjectSelectionDisabled = false,
     showActionItemsOnUpdate = false,
+    preserveStoreType = false,
   } = props;
   const issueStoreType = useIssueStoreType();
 
   let storeType = issueStoreFromProps ?? issueStoreType;
   // Fallback to project store if epic store is used in issue modal.
-  if (storeType === EIssuesStoreType.EPIC) {
+  if (storeType === EIssuesStoreType.EPIC && !preserveStoreType) {
     storeType = EIssuesStoreType.PROJECT;
   }
   // ref
@@ -79,6 +80,7 @@ export const CreateUpdateIssueModalBase = observer(function CreateUpdateIssueMod
   const { getProjectByIdentifier } = useProject();
   // current store details
   const { createIssue, updateIssue } = useIssuesActions(storeType);
+  const isEpicModal = storeType === EIssuesStoreType.EPIC;
   // derived values
   const routerProjectIdentifier = workItem?.toString().split("-")[0];
   const projectIdFromRouter = getProjectByIdentifier(routerProjectIdentifier)?.id;
@@ -236,12 +238,13 @@ export const CreateUpdateIssueModalBase = observer(function CreateUpdateIssueMod
       setToast({
         type: TOAST_TYPE.SUCCESS,
         title: t("success"),
-        message: `${is_draft_issue ? t("draft_created") : t("issue_created_successfully")} `,
+        message: `${is_draft_issue ? t("draft_created") : isEpicModal ? t("epic.create.success") : t("issue_created_successfully")} `,
         actionItems: !is_draft_issue && response?.project_id && (
           <CreateIssueToastActionItems
             workspaceSlug={workspaceSlug.toString()}
             projectId={response?.project_id}
             issueId={response.id}
+            isEpic={isEpicModal || response?.is_epic}
           />
         ),
       });
@@ -320,6 +323,7 @@ export const CreateUpdateIssueModalBase = observer(function CreateUpdateIssueMod
               workspaceSlug={workspaceSlug.toString()}
               projectId={payload.project_id}
               issueId={data.id}
+              isEpic={isEpicModal || data?.is_epic}
             />
           ) : undefined,
       });

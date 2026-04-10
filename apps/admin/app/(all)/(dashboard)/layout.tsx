@@ -23,35 +23,35 @@ function AdminLayout(_props: Route.ComponentProps) {
   const { replace } = useRouter();
   // store hooks
   const { isUserLoggedIn } = useUser();
+  const isAuthLoading = isUserLoggedIn === undefined;
+  const isAuthenticated = isUserLoggedIn === true;
 
   useEffect(() => {
     if (isUserLoggedIn === false) replace("/");
   }, [replace, isUserLoggedIn]);
 
-  if (isUserLoggedIn === undefined) {
+  if (isAuthLoading) {
     return (
-      <div className="relative flex h-screen w-full items-center justify-center">
+      <div className="relative flex h-screen w-full items-center justify-center" aria-busy="true" role="status">
         <LogoSpinner />
       </div>
     );
   }
 
-  if (isUserLoggedIn) {
-    return (
-      <div className="relative flex h-screen w-screen overflow-hidden">
-        <AdminSidebar />
-        <main className="relative flex h-full w-full flex-col overflow-hidden bg-surface-1">
-          <AdminHeader />
-          <div className="vertical-scrollbar scrollbar-md h-full w-full overflow-hidden overflow-y-scroll">
-            <Outlet />
-          </div>
-        </main>
-        <NewUserPopup />
-      </div>
-    );
-  }
+  if (!isAuthenticated) return null;
 
-  return <></>;
+  return (
+    <div className="relative flex h-screen w-screen overflow-hidden">
+      <AdminSidebar />
+      <main className="relative flex h-full w-full flex-col overflow-hidden bg-surface-1">
+        <AdminHeader />
+        <div className="vertical-scrollbar scrollbar-md h-full w-full overflow-hidden overflow-y-scroll">
+          <Outlet />
+        </div>
+      </main>
+      <NewUserPopup />
+    </div>
+  );
 }
 
 export default observer(AdminLayout);

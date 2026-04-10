@@ -127,6 +127,14 @@ from .issue.base import (
     IssueMetaEndpoint,
     IssueDetailIdentifierEndpoint,
 )
+from .issue.epic import (
+    EpicArchiveViewSet,
+    EpicIssueDetailEndpoint,
+    EpicIssueListEndpoint,
+    EpicIssuesEndpoint,
+    EpicPaginatedViewSet,
+    EpicViewSet,
+)
 
 from .issue.activity import IssueActivityEndpoint
 

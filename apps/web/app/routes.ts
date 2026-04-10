@@ -19,4 +19,5 @@ const mergedRoutes: RouteConfigEntry[] = mergeRoutes(coreRoutes, extendedRoutes)
 // Add catch-all route at the end (404 handler)
 const routes: RouteConfigEntry[] = [...mergedRoutes, route("*", "./not-found.tsx")];
 
+
 export default routes;

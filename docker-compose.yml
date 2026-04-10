@@ -45,6 +45,8 @@ services:
     command: ./bin/docker-entrypoint-api.sh
     env_file:
       - ./apps/api/.env
+    ports:
+      - "8000:8000"
     depends_on:
       - plane-db
       - plane-redis
@@ -104,6 +106,16 @@ services:
       args:
         DOCKER_BUILDKIT: 1
     restart: always
+    env_file:
+      - ./apps/live/.env
+    environment:
+      PORT: 3000
+      API_BASE_URL: http://api:8000
+      REDIS_HOST: plane-redis
+      REDIS_URL: redis://plane-redis:6379/
+    networks:
+      - default
+      - dev_env
 
   plane-db:
     container_name: plane-db
@@ -158,8 +170,14 @@ services:
       context: ./apps/proxy
       dockerfile: Dockerfile.ce
     restart: always
+    env_file:
+      - ./.env
     ports:
       - ${LISTEN_HTTP_PORT}:80
+      - "3000:3000"
+      - "3001:3001"
+      - "3002:3002"
+      - "3100:3100"
       - ${LISTEN_HTTPS_PORT}:443
     environment:
       FILE_SIZE_LIMIT: ${FILE_SIZE_LIMIT:-5242880}
@@ -169,9 +187,17 @@ services:
       - api
       - space
       - admin
+    networks:
+      - default
+      - dev_env
 
 volumes:
   pgdata:
   redisdata:
   uploads:
   rabbitmq_data:
+
+networks:
+  dev_env:
+    external: true
+    name: plane_dev_env

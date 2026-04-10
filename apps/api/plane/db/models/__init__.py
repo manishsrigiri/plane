@@ -29,6 +29,7 @@ from .integration import (
     WorkspaceIntegration,
 )
 from .issue import (
+    Epic,
     CommentReaction,
     Issue,
     IssueActivity,
@@ -45,6 +46,7 @@ from .issue import (
     IssueVote,
     IssueVersion,
     IssueDescriptionVersion,
+    UserStory,
 )
 from .module import Module, ModuleIssue, ModuleLink, ModuleMember, ModuleUserProperties
 from .notification import EmailNotificationLog, Notification, UserNotificationPreference
@@ -79,7 +81,7 @@ from .workspace import (
 
 from .favorite import UserFavorite
 
-from .issue_type import IssueType
+from .issue_type import IssueType, ProjectIssueType
 
 from .recent_visit import UserRecentVisit
 

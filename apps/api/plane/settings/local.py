@@ -11,8 +11,12 @@ from .common import *  # noqa
 DEBUG = True
 
 # Debug Toolbar settings
-INSTALLED_APPS += ("debug_toolbar",)  # noqa
-MIDDLEWARE += ("debug_toolbar.middleware.DebugToolbarMiddleware",)  # noqa
+try:
+    import debug_toolbar  # noqa
+    INSTALLED_APPS += ("debug_toolbar",)  # noqa
+    MIDDLEWARE += ("debug_toolbar.middleware.DebugToolbarMiddleware",)  # noqa
+except ImportError:
+    pass
 
 DEBUG_TOOLBAR_PATCH_SETTINGS = False
 

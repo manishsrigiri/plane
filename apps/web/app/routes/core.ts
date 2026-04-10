@@ -113,8 +113,12 @@ export const coreRoutes: RouteConfigEntry[] = [
             "./(all)/[workspaceSlug]/(projects)/workspace-views/[globalViewId]/page.tsx"
           ),
         ]),
+        
+        // Epics dashboard
+        route(":workspaceSlug/epics", "./routes/epics.tsx"),
 
         // Archived Projects
+
         layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/archives/layout.tsx", [
           route(
             ":workspaceSlug/projects/archives",
@@ -144,6 +148,19 @@ export const coreRoutes: RouteConfigEntry[] = [
           route(
             ":workspaceSlug/projects/:projectId/issues/:issueId",
             "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/issues/(detail)/[issueId]/page.tsx"
+          ),
+
+          // Project Epics List
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/epics/(list)/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/epics",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/epics/(list)/page.tsx"
+            ),
+          ]),
+          // Epic Detail
+          route(
+            ":workspaceSlug/projects/:projectId/epics/:issueId",
+            "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/epics/(detail)/[issueId]/page.tsx"
           ),
 
           // Cycle Detail

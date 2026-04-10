@@ -27,6 +27,10 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
     removeSubIssue,
   } = useIssueDetail(issueServiceType);
 
+  const singularEntity = issueServiceType === EIssueServiceType.EPICS ? "User Story" : t("common.sub_work_items", { count: 1 });
+  const pluralEntity = issueServiceType === EIssueServiceType.EPICS ? "User Stories" : t("common.sub_work_items", { count: 2 });
+  const genericEntity = issueServiceType === EIssueServiceType.EPICS ? "User Stories" : t("common.sub_work_items");
+
   const subIssueOperations: TSubIssueOperations = useMemo(
     () => ({
       copyLink: async (path) => {
@@ -35,10 +39,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
           type: TOAST_TYPE.SUCCESS,
           title: t("common.link_copied"),
           message: t("entity.link_copied_to_clipboard", {
-            entity:
-              issueServiceType === EIssueServiceType.ISSUES
-                ? t("common.sub_work_items", { count: 1 })
-                : t("issue.label", { count: 1 }),
+            entity: singularEntity,
           }),
         });
       },
@@ -50,10 +51,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
             type: TOAST_TYPE.ERROR,
             title: t("toast.error"),
             message: t("entity.fetch.failed", {
-              entity:
-                issueServiceType === EIssueServiceType.ISSUES
-                  ? t("common.sub_work_items", { count: 2 })
-                  : t("issue.label", { count: 2 }),
+              entity: pluralEntity,
             }),
           });
         }
@@ -65,10 +63,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
             type: TOAST_TYPE.SUCCESS,
             title: t("toast.success"),
             message: t("entity.add.success", {
-              entity:
-                issueServiceType === EIssueServiceType.ISSUES
-                  ? t("common.sub_work_items")
-                  : t("issue.label", { count: issueIds.length }),
+              entity: genericEntity,
             }),
           });
         } catch {
@@ -76,10 +71,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
             type: TOAST_TYPE.ERROR,
             title: t("toast.error"),
             message: t("entity.add.failed", {
-              entity:
-                issueServiceType === EIssueServiceType.ISSUES
-                  ? t("common.sub_work_items")
-                  : t("issue.label", { count: issueIds.length }),
+              entity: genericEntity,
             }),
           });
         }
@@ -118,10 +110,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
             type: TOAST_TYPE.SUCCESS,
             title: t("toast.success"),
             message: t("entity.remove.success", {
-              entity:
-                issueServiceType === EIssueServiceType.ISSUES
-                  ? t("common.sub_work_items")
-                  : t("issue.label", { count: 1 }),
+              entity: singularEntity,
             }),
           });
           setSubIssueHelpers(parentIssueId, "issue_loader", issueId);
@@ -130,10 +119,7 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
             type: TOAST_TYPE.ERROR,
             title: t("toast.error"),
             message: t("entity.remove.failed", {
-              entity:
-                issueServiceType === EIssueServiceType.ISSUES
-                  ? t("common.sub_work_items")
-                  : t("issue.label", { count: 1 }),
+              entity: singularEntity,
             }),
           });
         }
@@ -161,9 +147,12 @@ export const useSubIssueOperations = (issueServiceType: TIssueServiceType): TSub
       createSubIssues,
       deleteSubIssue,
       fetchSubIssues,
+      genericEntity,
       issueServiceType,
+      pluralEntity,
       removeSubIssue,
       setSubIssueHelpers,
+      singularEntity,
       t,
       updateSubIssue,
     ]

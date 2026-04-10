@@ -9,6 +9,7 @@ import React from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import { PlaneNewIcon } from "@plane/propel/icons";
+import { LayoutGridIcon } from "lucide-react";
 import type { AppSidebarItemData } from "@/components/sidebar/sidebar-item";
 import { useWorkspacePaths } from "@/hooks/use-workspace-paths";
 
@@ -27,6 +28,12 @@ export function withDockItems<P extends WithDockItemsProps>(WrappedComponent: Re
         icon: <PlaneNewIcon className="size-5" />,
         href: `/${workspaceSlug}/`,
         isActive: isProjectsPath && !isNotificationsPath,
+        shouldRender: true,
+      },
+      {
+        label: "Epics",
+        icon: <LayoutGridIcon className="size-5" />,
+        href: `/${workspaceSlug}/epics/`,
         shouldRender: true,
       },
     ];

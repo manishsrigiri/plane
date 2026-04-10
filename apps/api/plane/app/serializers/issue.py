@@ -20,6 +20,7 @@ from .workspace import WorkspaceLiteSerializer
 from plane.db.models import (
     User,
     Issue,
+    IssueType,
     IssueActivity,
     IssueComment,
     ProjectUserProperty,
@@ -43,6 +44,7 @@ from plane.db.models import (
     ProjectMember,
     EstimatePoint,
 )
+from plane.app.issue_hierarchy import is_epic_issue_type, resolve_issue_type, validate_issue_hierarchy
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
@@ -84,6 +86,9 @@ class IssueCreateSerializer(BaseSerializer):
     state_id = serializers.PrimaryKeyRelatedField(
         source="state", queryset=State.all_state_objects.all(), required=False, allow_null=True
     )
+    type_id = serializers.PrimaryKeyRelatedField(
+        source="type", queryset=IssueType.objects.all(), required=False, allow_null=True
+    )
     parent_id = serializers.PrimaryKeyRelatedField(
         source="parent", queryset=Issue.objects.all(), required=False, allow_null=True
     )
@@ -123,6 +128,7 @@ class IssueCreateSerializer(BaseSerializer):
     def validate(self, attrs):
         allow_triage = self.context.get("allow_triage_state", False)
         state_manager = State.triage_objects if allow_triage else State.objects
+        project_id = self.context.get("project_id")
 
         if (
             attrs.get("start_date", None) is not None
@@ -148,7 +154,7 @@ class IssueCreateSerializer(BaseSerializer):
         # Validate assignees are from project
         if attrs.get("assignee_ids", []):
             attrs["assignee_ids"] = ProjectMember.objects.filter(
-                project_id=self.context["project_id"],
+                project_id=project_id,
                 role__gte=15,
                 is_active=True,
                 member_id__in=attrs["assignee_ids"],
@@ -159,7 +165,7 @@ class IssueCreateSerializer(BaseSerializer):
             label_ids = [label.id for label in attrs["label_ids"]]
             attrs["label_ids"] = list(
                 Label.objects.filter(
-                    project_id=self.context.get("project_id"),
+                    project_id=project_id,
                     id__in=label_ids,
                 ).values_list("id", flat=True)
             )
@@ -168,17 +174,26 @@ class IssueCreateSerializer(BaseSerializer):
         if (
             attrs.get("state")
             and not state_manager.filter(
-                project_id=self.context.get("project_id"),
+                project_id=project_id,
                 pk=attrs.get("state").id,
             ).exists()
         ):
             raise serializers.ValidationError("State is not valid please pass a valid state_id")
 
+        if (
+            attrs.get("type")
+            and not IssueType.objects.filter(
+                id=attrs["type"].id,
+                workspace_id=getattr(self.instance, "workspace_id", self.context.get("workspace_id")),
+            ).exists()
+        ):
+            raise serializers.ValidationError("Issue type is not valid please pass a valid type_id")
+
         # Check parent issue is from workspace as it can be cross workspace
         if (
             attrs.get("parent")
             and not Issue.objects.filter(
-                project_id=self.context.get("project_id"),
+                project_id=project_id,
                 pk=attrs.get("parent").id,
             ).exists()
         ):
@@ -187,12 +202,31 @@ class IssueCreateSerializer(BaseSerializer):
         if (
             attrs.get("estimate_point")
             and not EstimatePoint.objects.filter(
-                project_id=self.context.get("project_id"),
+                project_id=project_id,
                 pk=attrs.get("estimate_point").id,
             ).exists()
         ):
             raise serializers.ValidationError("Estimate point is not valid please pass a valid estimate_point_id")
 
+        resolved_issue_type = resolve_issue_type(
+            project_id=project_id,
+            issue_type=attrs.get("type"),
+            parent=attrs.get("parent", getattr(self.instance, "parent", None)),
+            instance=self.instance,
+            create_epic=self.context.get("create_epic", False),
+        )
+
+        if is_epic_issue_type(resolved_issue_type) and not self.context.get("create_epic", False):
+            raise serializers.ValidationError("Epics must be created and updated using the epic API.")
+
+        validate_issue_hierarchy(
+            project_id=project_id,
+            issue_type=resolved_issue_type,
+            parent=attrs.get("parent", getattr(self.instance, "parent", None)),
+            instance=self.instance,
+        )
+
+        attrs["type"] = resolved_issue_type
         return attrs
 
     def create(self, validated_data):
@@ -202,6 +236,13 @@ class IssueCreateSerializer(BaseSerializer):
         project_id = self.context["project_id"]
         workspace_id = self.context["workspace_id"]
         default_assignee_id = self.context["default_assignee_id"]
+
+        validated_data["type"] = resolve_issue_type(
+            project_id=project_id,
+            issue_type=validated_data.get("type"),
+            parent=validated_data.get("parent"),
+            create_epic=self.context.get("create_epic", False),
+        )
 
         # Create Issue
         issue = Issue.objects.create(**validated_data, project_id=project_id)
@@ -761,6 +802,7 @@ class IssueSerializer(DynamicBaseSerializer):
     # ids
     cycle_id = serializers.PrimaryKeyRelatedField(read_only=True)
     module_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+    is_epic = serializers.SerializerMethodField()
 
     # Many to many
     label_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
@@ -788,6 +830,7 @@ class IssueSerializer(DynamicBaseSerializer):
             "parent_id",
             "cycle_id",
             "module_ids",
+            "type_id",
             "label_ids",
             "assignee_ids",
             "sub_issues_count",
@@ -799,8 +842,15 @@ class IssueSerializer(DynamicBaseSerializer):
             "link_count",
             "is_draft",
             "archived_at",
+            "is_epic",
         ]
         read_only_fields = fields
+
+    def get_is_epic(self, obj):
+        annotated_is_epic = getattr(obj, "is_epic", None)
+        if annotated_is_epic is not None:
+            return bool(annotated_is_epic)
+        return bool(getattr(getattr(obj, "type", None), "is_epic", False))
 
     def validate(self, data):
         if (
@@ -843,12 +893,14 @@ class IssueListDetailSerializer(serializers.Serializer):
             "sequence_id": instance.sequence_id,
             "project_id": instance.project_id,
             "parent_id": instance.parent_id,
+            "type_id": instance.type_id,
             "created_at": instance.created_at,
             "updated_at": instance.updated_at,
             "created_by": instance.created_by_id,
             "updated_by": instance.updated_by_id,
             "is_draft": instance.is_draft,
             "archived_at": instance.archived_at,
+            "is_epic": getattr(instance, "is_epic", bool(getattr(getattr(instance, "type", None), "is_epic", False))),
             # Computed fields
             "cycle_id": instance.cycle_id,
             "module_ids": self.get_module_ids(instance),

@@ -78,8 +78,18 @@ class IssueActivityEndpoint(BaseAPIView):
             issue_comments = IssueCommentSerializer(issue_comments, many=True).data
             return Response(issue_comments, status=status.HTTP_200_OK)
 
+        issue_activities = issue_activities.prefetch_related(
+            Prefetch(
+                "issue__issue_intake",
+                queryset=IntakeIssue.objects.only("source_email", "source", "extra"),
+                to_attr="source_data",
+            )
+        )
+        issue_activities_data = IssueActivitySerializer(issue_activities, many=True).data
+        issue_comments_data = IssueCommentSerializer(issue_comments, many=True).data
+
         result_list = sorted(
-            chain(issue_activities, issue_comments),
+            chain(issue_activities_data, issue_comments_data),
             key=lambda instance: instance["created_at"],
         )
 

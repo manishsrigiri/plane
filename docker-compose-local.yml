@@ -227,3 +227,4 @@ volumes:
 networks:
   dev_env:
     driver: bridge
+    name: plane_dev_env

@@ -11,6 +11,7 @@ from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import (
+    BooleanField,
     Count,
     Exists,
     F,
@@ -77,6 +78,9 @@ from plane.utils.timezone_converter import user_timezone_converter
 from .. import BaseAPIView, BaseViewSet
 
 
+NON_EPIC_FILTER = Q(type__isnull=True) | Q(type__is_epic=False)
+
+
 class IssueListEndpoint(BaseAPIView):
     filter_backends = (ComplexFilterBackend,)
     filterset_class = IssueFilterSet
@@ -91,7 +95,7 @@ class IssueListEndpoint(BaseAPIView):
         issue_ids = [issue_id for issue_id in issue_ids.split(",") if issue_id != ""]
 
         # Base queryset with basic filters
-        queryset = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
+        queryset = Issue.issue_objects.filter(NON_EPIC_FILTER, workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
 
         # Apply filtering from filterset
         queryset = self.filter_queryset(queryset)
@@ -134,6 +138,7 @@ class IssueListEndpoint(BaseAPIView):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(is_epic=Coalesce(F("type__is_epic"), Value(False, output_field=BooleanField())))
             .distinct()
         )
 
@@ -174,6 +179,7 @@ class IssueListEndpoint(BaseAPIView):
                 "parent_id",
                 "cycle_id",
                 "module_ids",
+                "type_id",
                 "label_ids",
                 "assignee_ids",
                 "sub_issues_count",
@@ -186,6 +192,7 @@ class IssueListEndpoint(BaseAPIView):
                 "is_draft",
                 "archived_at",
                 "deleted_at",
+                "is_epic",
             )
             datetime_fields = ["created_at", "updated_at"]
             issues = user_timezone_converter(issues, datetime_fields, request.user.user_timezone)
@@ -204,6 +211,7 @@ class IssueViewSet(BaseViewSet):
 
     def get_queryset(self):
         issues = Issue.issue_objects.filter(
+            NON_EPIC_FILTER,
             project_id=self.kwargs.get("project_id"),
             workspace__slug=self.kwargs.get("slug"),
         ).distinct()
@@ -244,6 +252,7 @@ class IssueViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(is_epic=Coalesce(F("type__is_epic"), Value(False, output_field=BooleanField())))
         )
 
         return issues
@@ -398,6 +407,7 @@ class IssueViewSet(BaseViewSet):
                 "project_id": project_id,
                 "workspace_id": project.workspace_id,
                 "default_assignee_id": project.default_assignee_id,
+                "create_epic": False,
             },
         )
 
@@ -439,6 +449,7 @@ class IssueViewSet(BaseViewSet):
                     "parent_id",
                     "cycle_id",
                     "module_ids",
+                    "type_id",
                     "label_ids",
                     "assignee_ids",
                     "sub_issues_count",
@@ -451,6 +462,7 @@ class IssueViewSet(BaseViewSet):
                     "is_draft",
                     "archived_at",
                     "deleted_at",
+                    "is_epic",
                 )
                 .first()
             )
@@ -482,11 +494,12 @@ class IssueViewSet(BaseViewSet):
 
         issue = (
             Issue.objects.filter(
+                NON_EPIC_FILTER,
                 project_id=self.kwargs.get("project_id"),
                 workspace__slug=self.kwargs.get("slug"),
                 pk=pk,
             )
-            .select_related("state")
+            .select_related("state", "type")
             .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
             .annotate(
                 link_count=Subquery(
@@ -515,6 +528,7 @@ class IssueViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(is_epic=Coalesce(F("type__is_epic"), Value(False, output_field=BooleanField())))
             .annotate(
                 label_ids=Coalesce(
                     Subquery(
@@ -664,7 +678,12 @@ class IssueViewSet(BaseViewSet):
         current_instance = json.dumps(IssueDetailSerializer(issue).data, cls=DjangoJSONEncoder)
 
         requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
-        serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
+        serializer = IssueCreateSerializer(
+            issue,
+            data=request.data,
+            partial=True,
+            context={"project_id": project_id, "create_epic": False},
+        )
         if serializer.is_valid():
             serializer.save()
             # Check if the update is a migration description update
@@ -805,10 +824,10 @@ class IssuePaginatedViewSet(BaseViewSet):
         workspace_slug = self.kwargs.get("slug")
         project_id = self.kwargs.get("project_id")
 
-        issue_queryset = Issue.issue_objects.filter(workspace__slug=workspace_slug, project_id=project_id)
+        issue_queryset = Issue.issue_objects.filter(NON_EPIC_FILTER, workspace__slug=workspace_slug, project_id=project_id)
 
         return (
-            issue_queryset.select_related("state")
+            issue_queryset.select_related("state", "type")
             .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
             .annotate(
                 link_count=Subquery(
@@ -837,6 +856,7 @@ class IssuePaginatedViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(is_epic=Coalesce(F("type__is_epic"), Value(False, output_field=BooleanField())))
         )
 
     def process_paginated_result(self, fields, results, timezone):
@@ -870,12 +890,14 @@ class IssuePaginatedViewSet(BaseViewSet):
             "project_id",
             "parent_id",
             "cycle_id",
+            "type_id",
             "created_at",
             "updated_at",
             "created_by",
             "updated_by",
             "is_draft",
             "archived_at",
+            "is_epic",
             "module_ids",
             "label_ids",
             "assignee_ids",
@@ -888,7 +910,7 @@ class IssuePaginatedViewSet(BaseViewSet):
             required_fields.append("description_html")
 
         # querying issues
-        base_queryset = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id)
+        base_queryset = Issue.issue_objects.filter(NON_EPIC_FILTER, workspace__slug=slug, project_id=project_id)
 
         base_queryset = base_queryset.order_by("updated_at")
         queryset = self.get_queryset().order_by("updated_at")
@@ -1042,7 +1064,7 @@ class IssueDetailEndpoint(BaseAPIView):
             .values("id")
         )
         # Main issue query
-        issue = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id).filter(
+        issue = Issue.issue_objects.filter(NON_EPIC_FILTER, workspace__slug=slug, project_id=project_id).filter(
             Exists(permission_subquery)
         )
 
@@ -1220,7 +1242,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
         issue = (
             Issue.objects.filter(project_id=project.id)
             .filter(workspace__slug=slug)
-            .select_related("workspace", "project", "state", "parent")
+            .select_related("workspace", "project", "state", "parent", "type")
             .prefetch_related("assignees", "labels", "issue_module__module")
             .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
             .annotate(
